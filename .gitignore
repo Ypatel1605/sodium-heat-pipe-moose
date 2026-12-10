@@ -4,3 +4,4 @@
 !tests/gold/*.csv
 __pycache__/
 .jitcache/
+results/timelapse/
