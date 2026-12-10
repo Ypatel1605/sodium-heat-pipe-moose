@@ -3,3 +3,4 @@
 *.csv
 !tests/gold/*.csv
 __pycache__/
+.jitcache/
