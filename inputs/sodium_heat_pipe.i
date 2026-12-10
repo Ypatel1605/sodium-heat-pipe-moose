@@ -1,17 +1,18 @@
 # Geometry
-r_vapor = 7.0e-3 #vapor core radius
-t_wick = 1.0e-3	#Wick Tickness
-t_wall = 1.0e-3 #Wall thickness
+r_vapor = 7.0e-3    #vapor core radius
+t_wick = 1.0e-3	    #Wick Tickness
+t_wall = 1.0e-3     #Wall thickness
 r_outer = ${fparse r_vapor + t_wick + t_wall}
 L_evap = 0.30
 L_adia = 0.20
 L_cond = 0.50
 
 # Operating Conditions
-Q_design = 1500 #Evaporator power [W]
-T_sink = 900     # Condeser coolant temperature [K]
-h_cond = 1000   # Condenser Heat transfer coefficient [W/(m^2 K)]
-q_evap = ${fparse Q_design / (2 * pi * r_outer * L_evap)}   # [W/m^2]
+Q_design = 1500     #Evaporator power [W]
+T_sink = 900        # Condeser coolant temperature [K]
+h_cond = 1000       # Condenser Heat transfer coefficient [W/(m^2 K)]
+t_ramp = 1.0    # time to ramp ower to 0 to Q_design [s]
+T_init = 900    # inital temperature [K]
 
 [Mesh]
     coord_type = RZ
@@ -51,23 +52,42 @@ q_evap = ${fparse Q_design / (2 * pi * r_outer * L_evap)}   # [W/m^2]
 
 [Variables]
     [T]
-        initial_condition = 900 # Starting guess
+        initial_condition = ${T_init} # Starting guess
     []
 []
 
 [Kernels]
-    [conduction]                # -div(k grad T) = 0
+    [conduction]    # -div(k grad T) = 0
         type = ADHeatConduction
         variable = T
+    []
+    [storage]       # rho * cp * dT/dt
+        type = ADHeatConductionTimeDerivative
+        variable = T
+    []
+[]
+
+[Functions]
+    [power]     # Q(t): linear ramp, then constant [W]                     
+        type = ParsedFunction
+        expression = 'Q * min(t/tr,1)'
+        symbol_names = 'Q tr'
+        symbol_values = '${Q_design} ${t_ramp}'
+    []
+    [evaporator_heat_flux]     # q''(t) = Q(t) / A_evap [W/m^2]
+        type = ParsedFunction
+        expression = 'P / (2 * pi * r_outer * L_evap)'
+        symbol_names = 'P r_outer L_evap'
+        symbol_values = 'power ${r_outer} ${L_evap}'
     []
 []
 
 [BCs]
     [heat_in]
-        type = ADNeumannBC      # fixed heat flux into the domain
+        type = ADFunctionNeumannBC      # fixed heat flux into the domain
         variable = T
+        function = evaporator_heat_flux
         boundary = evaporator_outer
-        value = ${q_evap}
     []
     [heat_out]
         type = ADConvectiveHeatFluxBC      # q'' = h (T - T_sink)
@@ -82,24 +102,28 @@ q_evap = ${fparse Q_design / (2 * pi * r_outer * L_evap)}   # [W/m^2]
     [wall]
         type = ADGenericConstantMaterial
         block = wall
-        prop_names = 'thermal_conductivity'
-        prop_values = '24'
+        prop_names  = 'thermal_conductivity density specific_heat'
+        prop_values = '24 7900 560'
     []
     [wick]
         type = ADGenericConstantMaterial
         block = wick
-        prop_names = 'thermal_conductivity'
-        prop_values = '44.6'
+        prop_names  = 'thermal_conductivity density specific_heat'
+        prop_values = '44.6 2929 696'
     []
     [vapor]                       # placeholder; becomes temperature-dependent in step 5
         type = ADGenericConstantMaterial
         block = vapour_core
-        prop_names = 'thermal_conductivity'
-        prop_values = '1e6'
+        prop_names  = 'thermal_conductivity density specific_heat'
+        prop_values = '1e6 0.02 904'
     []
 []
 
 [Postprocessors]
+    [Q_in]
+        type = FunctionValuePostprocessor
+        function = power
+    []
     [T_evap_wall]
         type = SideAverageValue
         variable = T
@@ -113,13 +137,18 @@ q_evap = ${fparse Q_design / (2 * pi * r_outer * L_evap)}   # [W/m^2]
 []
 
 [Executioner]
-    type = Steady
+    type = Transient
+    end_time = 10.0
+    dt = 0.1
     solve_type = NEWTON
     petsc_options_iname = '-pc_type'
     petsc_options_value = 'lu'
+    nl_rel_tol = 1e-8
     nl_abs_tol = 1e-5
+    line_search = none
 []
 
 [Outputs]
     exodus = true
+    csv = true
 []
