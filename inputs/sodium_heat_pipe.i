@@ -99,11 +99,18 @@ T_init = 900    # inital temperature [K]
 []
 
 [Materials]
-    [wall]
+    [wall_k]
+        type = ADParsedMaterial
+        block = wall
+        property_name = thermal_conductivity
+        coupled_variables = T
+        expression = '9.248 + 0.01571 * T'
+    []
+    [wall_rho_cp]
         type = ADGenericConstantMaterial
         block = wall
-        prop_names  = 'thermal_conductivity density specific_heat'
-        prop_values = '24 7900 560'
+        prop_names  = 'density specific_heat'
+        prop_values = '7900 560'
     []
     [wick]
         type = ADGenericConstantMaterial
@@ -111,11 +118,26 @@ T_init = 900    # inital temperature [K]
         prop_names  = 'thermal_conductivity density specific_heat'
         prop_values = '44.6 2929 696'
     []
-    [vapor]                       # placeholder; becomes temperature-dependent in step 5
+    [vapor_k]
+        type = ADParsedMaterial
+        block = vapour_core
+        property_name = thermal_conductivity
+        coupled_variables = T
+        constant_names = 'rv M Ru Tc'
+        constant_expressions = '${r_vapor} 0.02299 8.314462 2503.7'
+        expression = 'Tv   := min(max(T, 700), 1300);
+                      Psat := 1e6 * exp(11.9463 - 12633.73 / Tv - 0.4672 * log(Tv));
+                      rhov := Psat * M / (Ru * Tv);
+                      th   := 1 - Tv / Tc;
+                      hfg  := 1e3 * (393.37 * th + 4398.6 * th^0.29302);
+                      mu   := 6.083e-9 * Tv + 1.2606e-5;
+                      rv^2 * rhov^2 * hfg^2 / (8 * mu * Tv)'
+    []
+    [vapor_rho_cp]
         type = ADGenericConstantMaterial
         block = vapour_core
-        prop_names  = 'thermal_conductivity density specific_heat'
-        prop_values = '1e6 0.02 904'
+        prop_names  = 'density specific_heat'
+        prop_values = '0.02 904'
     []
 []
 
@@ -134,11 +156,23 @@ T_init = 900    # inital temperature [K]
         variable = T
         boundary = condenser_outer
     []
+    [T_vapor_max]
+        type = ElementExtremeValue
+        variable = T
+        block = vapour_core
+        value_type = max
+    []
+    [T_vapor_min]
+        type = ElementExtremeValue
+        variable = T
+        block = vapour_core
+        value_type = min
+    []
 []
 
 [Executioner]
     type = Transient
-    end_time = 10.0
+    end_time = 20.0
     dt = 0.1
     solve_type = NEWTON
     petsc_options_iname = '-pc_type'
