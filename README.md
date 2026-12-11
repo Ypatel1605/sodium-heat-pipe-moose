@@ -57,4 +57,4 @@ scripts/make_timelapse.py     ParaView (pvpython) script: 3D cut-away view and G
 results/                      timelapse GIF
 ```
 
-Yug Patel, Ph.D. student in Nuclear Engineering, Texas A&M University
+Yug Patel, M.S. student in Nuclear Engineering, Texas A&M University
